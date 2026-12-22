@@ -324,6 +324,34 @@ u32 update_input(void)
   non_repeat_buttons = (last_buttons ^ buttons) & buttons;
   last_buttons = buttons;
 
+  // Soft reset: hold L + R + TRIANGLE + CIRCLE for half a second (restarts the game, SRAM kept).
+  // Held long enough on purpose so it cannot be triggered by accident.
+  {
+    static u32 reset_combo_start = 0;
+    static u32 reset_combo_done = 0;
+    const u32 reset_combo = PSP_CTRL_LTRIGGER | PSP_CTRL_RTRIGGER | PSP_CTRL_TRIANGLE | PSP_CTRL_CIRCLE;
+
+    if ((buttons & reset_combo) == reset_combo)
+    {
+      if (reset_combo_start == 0)
+        reset_combo_start = ctrl_data.TimeStamp | 1;
+
+      if ((reset_combo_done == 0) && ((ctrl_data.TimeStamp - reset_combo_start) >= 500000))
+      {
+        reset_combo_done = 1;
+        reset_gba();
+        reg[CHANGED_PC_STATUS] = 1;
+        key = 0;
+        return 1;
+      }
+    }
+    else
+    {
+      reset_combo_start = 0;
+      reset_combo_done = 0;
+    }
+  }
+
   // Check for SELECT + R combination to toggle fast forward speed
   if ((buttons & PSP_CTRL_SELECT) && (non_repeat_buttons & PSP_CTRL_RTRIGGER))
   {

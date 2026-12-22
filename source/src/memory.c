@@ -3956,8 +3956,7 @@ s32 load_last_played_game(char *game_path, int max_path_length)
   return result;
 }
 
-// Hidden slot 11 for auto-resume feature
-#define AUTO_RESUME_SLOT 11
+// Hidden slot for auto-resume feature (AUTO_RESUME_SLOT is defined in memory.h)
 
 void save_auto_resume_state(void)
 {
@@ -3979,12 +3978,11 @@ void save_auto_resume_state(void)
   sprintf(savestate_ext, "_%d.svs", AUTO_RESUME_SLOT);
   change_ext(gamepak_filename, savestate_filename, savestate_ext);
   
-  // Save state with a dummy screen capture for auto-save
-  u16 *dummy_screen = (u16 *)safe_malloc(GBA_SCREEN_SIZE);
-  if (dummy_screen != NULL) {
-    memset(dummy_screen, 0, GBA_SCREEN_SIZE);  // Fill with black screen
-    save_state(savestate_filename, dummy_screen);
-    free(dummy_screen);
+  // Keep a real snapshot of the screen: the Quickplay start screen shows it
+  u16 *screen_copy = copy_screen();
+  if (screen_copy != NULL) {
+    save_state(savestate_filename, screen_copy);
+    free(screen_copy);
   }
 }
 

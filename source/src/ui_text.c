@@ -196,7 +196,7 @@ const char *ui_text_table[LANG_COUNT][UI_END] =
     [UI_HOME_CONTINUE] = "Continuer",
     [UI_HOME_BROWSE]   = "Parcourir les jeux",
     [UI_HOME_OPTIONS]  = "Options",
-    [UI_HOME_RESUME]   = "Reprend o" A_UGRAVE " vous " A_EACUTE "tiez, avec la derni" A_EGRAVE "re sauvegarde auto.",
+    [UI_HOME_RESUME]   = "Reprend la derni" A_EGRAVE "re sauvegarde auto.",
     [UI_HOME_RESTART]  = "Lance le jeu depuis le d" A_EACUTE "but.",
   },
 };

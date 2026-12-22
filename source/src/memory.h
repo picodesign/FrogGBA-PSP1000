@@ -263,4 +263,7 @@ void save_state(char *savestate_filename, u16 *screen_capture);
 #define pFETCH_WS32N(resion)  *(fetch_waitstate_n[1]  + (resion))
 #define pFETCH_WS32S(resion)  *(fetch_waitstate_s[1]  + (resion))
 
+/* Hidden savestate slot used by the auto resume feature */
+#define AUTO_RESUME_SLOT 11
+
 #endif /* MEMORY_H */

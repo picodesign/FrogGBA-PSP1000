@@ -3609,6 +3609,8 @@ u32 home_screen(const char *game_path)
   const char *base;
   char *dot;
   u32 len, pos, k, y;
+  u16 *thumb = NULL;             /* 120x80 preview of the auto save (half of the GBA screen) */
+  u32 has_thumb = 0;
 
   base = strrchr(game_path, '/');
   base = (base != NULL) ? base + 1 : game_path;
@@ -3617,6 +3619,55 @@ u32 home_screen(const char *game_path)
   dot = strrchr(name, '.');
   if (dot != NULL)
     *dot = 0;
+
+  /* Preview: the snapshot stored at the start of the auto save state of this game */
+  if (option_auto_save_state != 0)
+  {
+    char state_name[MAX_FILE];
+    char state_ext[16];
+    char state_path[MAX_PATH];
+    u16 *full = (u16 *)malloc(GBA_SCREEN_SIZE);
+    thumb = (u16 *)malloc(120 * 80 * sizeof(u16));
+
+    if ((full != NULL) && (thumb != NULL))
+    {
+      SceUID state_file;
+
+      sprintf(state_ext, "_%d.svs", AUTO_RESUME_SLOT);
+      change_ext((char *)base, state_name, state_ext);
+      sprintf(state_path, "%s%s", dir_state, state_name);
+
+      FILE_OPEN(state_file, state_path, READ);
+      if (FILE_CHECK_VALID(state_file))
+      {
+        FILE_READ(state_file, full, GBA_SCREEN_SIZE);
+        FILE_CLOSE(state_file);
+
+        for (k = 0; k < 80; k++)
+        {
+          for (pos = 0; pos < 120; pos++)
+          {
+            const u16 *a = &full[(k * 2) * GBA_SCREEN_WIDTH + (pos * 2)];
+            const u16 *b = a + GBA_SCREEN_WIDTH;
+            u32 r = (a[0] & 31) + (a[1] & 31) + (b[0] & 31) + (b[1] & 31);
+            u32 g = ((a[0] >> 5) & 31) + ((a[1] >> 5) & 31) + ((b[0] >> 5) & 31) + ((b[1] >> 5) & 31);
+            u32 bl = ((a[0] >> 10) & 31) + ((a[1] >> 10) & 31) + ((b[0] >> 10) & 31) + ((b[1] >> 10) & 31);
+
+            thumb[(k * 120) + pos] = 0x8000 | ((bl >> 2) << 10) | ((g >> 2) << 5) | (r >> 2);
+            has_thumb |= (a[0] | a[1] | b[0] | b[1]) & 0x7FFF;
+          }
+        }
+      }
+    }
+    if (full != NULL)
+      free(full);
+    if (has_thumb == 0)          /* missing or all black (old auto saves): no preview */
+    {
+      if (thumb != NULL)
+        free(thumb);
+      thumb = NULL;
+    }
+  }
 
   while (result == HOME_NONE)
   {
@@ -3636,33 +3687,40 @@ u32 home_screen(const char *game_path)
     /* game card */
     draw_box_fill(40, 44, 439, 150, TAB_COLOR_PANEL);
     draw_hline(40, 439, 44, TAB_COLOR_LINE);
-    print_string(UI(UI_HOME_LAST), 56, 56, TAB_COLOR_DIM, BG_NO_FILL);
+    print_string(UI(UI_HOME_LAST), 196, 56, TAB_COLOR_DIM, BG_NO_FILL);
 
-    /* title wrapped on two lines of 60 characters */
+    /* preview (or an empty frame) on the left, text on the right */
+    draw_box_fill(54, 55, 177, 138, TAB_COLOR_BG);
+    if (thumb != NULL)
+      blit_to_screen(thumb, 120, 80, 56, 57);
+    else
+      print_string(FR("No preview", "Pas d'aper\006u"), 56 + ((120 - (10 * FONTWIDTH)) / 2), 91, TAB_COLOR_DIM, BG_NO_FILL);
+
+    /* title wrapped on up to three lines of 38 characters */
     len = strlen(name);
     pos = 0;
-    for (k = 0; (k < 2) && (pos < len); k++)
+    for (k = 0; (k < 3) && (pos < len); k++)
     {
       u32 cut = len - pos;
 
-      if (cut > 60)
+      if (cut > 38)
       {
-        cut = 60;
+        cut = 38;
         while ((cut > 0) && (name[pos + cut] != ' '))
           cut--;
         if (cut == 0)
-          cut = 60;
+          cut = 38;
       }
       memcpy(line, name + pos, cut);
       line[cut] = 0;
-      print_string(line, 56, 78 + (k * 16), TAB_COLOR_TEXT, BG_NO_FILL);
+      print_string(line, 196, 76 + (k * 16), TAB_COLOR_TEXT, BG_NO_FILL);
       pos += cut;
       while (name[pos] == ' ')
         pos++;
     }
 
     print_string((option_auto_save_state != 0) ? UI(UI_HOME_RESUME) : UI(UI_HOME_RESTART),
-                 56, 124, TAB_COLOR_DIM, BG_NO_FILL);
+                 196, 130, TAB_COLOR_DIM, BG_NO_FILL);
 
     /* buttons */
     for (k = 0; k < 3; k++)
@@ -3702,6 +3760,9 @@ u32 home_screen(const char *game_path)
     else if (gui_action == CURSOR_DEFAULT)
       result = HOME_OPTIONS;
   }
+
+  if (thumb != NULL)
+    free(thumb);
 
   return result;
 }

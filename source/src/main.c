@@ -593,6 +593,56 @@ static void vblank_interrupt_handler(u32 sub, u32 *parg)
   vblank_count++;
 }
 
+/* Low battery warning shown over the game at 20%, 10% and 5% (only when not charging). */
+static void draw_battery_warning(void)
+{
+  static const int thresholds[3] = { 20, 10, 5 };
+  static u32 alerted = 0;          /* bit i set: threshold i already announced */
+  static u64 next_poll = 0;
+  static u64 show_until = 0;
+  static int shown_level = 0;
+  u64 now = ticker();
+
+  if (now >= next_poll)
+  {
+    int pct = scePowerGetBatteryLifePercent();
+    int i;
+
+    next_poll = now + (2 * 1000 * 1000);
+
+    if ((pct < 0) || (scePowerIsPowerOnline() == 1) || (pct > 25))
+    {
+      alerted = 0;                 /* charged or plugged in: re-arm the warnings */
+    }
+    else
+    {
+      for (i = 2; i >= 0; i--)     /* lowest threshold first */
+      {
+        if ((pct <= thresholds[i]) && ((alerted & (1 << i)) == 0))
+        {
+          alerted |= (1 << (i + 1)) - 1;   /* also silences the higher thresholds (lower indices) */
+          shown_level = thresholds[i];
+          show_until = now + (5 * 1000 * 1000);
+          break;
+        }
+      }
+    }
+  }
+
+  if ((show_until != 0) && (now < show_until))
+  {
+    char msg[64];
+    u16 color = (shown_level <= 5) ? COLOR15_RED : (shown_level <= 10) ? COLOR15(31, 18, 6) : COLOR15_YELLOW;
+
+    sprintf(msg, FR("Battery low: %d%%", "Batterie faible : %d %%"), shown_level);
+    print_string(msg, X_POS_CENTER, 4, color, COLOR15_BLACK);
+  }
+  else
+  {
+    show_until = 0;
+  }
+}
+
 static void synchronize(void)
 {
   static s32 fps = 60;
@@ -658,6 +708,8 @@ static void synchronize(void)
       print_string_gbk(MSG[MSG_GBA_SLEEP_MODE], X_POS_CENTER, 130, COLOR15_WHITE, BG_NO_FILL);
     }
 
+    draw_battery_warning();
+
     // PSP controller - hold
     if (get_pad_input(PSP_CTRL_HOLD) != 0)
       print_string(FONT_KEY_ICON, 6, 258, COLOR15_YELLOW, BG_NO_FILL);
@@ -669,6 +721,9 @@ static void synchronize(void)
       sprintf(print_buffer, "%02ld(%02ld)", 
               (long)fps, (long)frames_drawn);
       print_string(print_buffer, 0, 0, COLOR15_WHITE, COLOR15_BLACK);
+
+      sprintf(print_buffer, "bat %d%% %dmV %dC", scePowerGetBatteryLifePercent(), scePowerGetBatteryVolt(), scePowerGetBatteryTemp());
+      print_string(print_buffer, 0, 96, COLOR15_WHITE, COLOR15_BLACK);
 
       // Per-second profiling: ROM page loads, translation cache flushes, video time
       sprintf(print_buffer, "pg %lu/%lums", (unsigned long)shown_loads, (unsigned long)shown_load_ms);
